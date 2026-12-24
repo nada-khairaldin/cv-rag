@@ -24,8 +24,8 @@ NOISE_PATTERNS = [
     re.compile(r"^page \d+( of \d+)?$", re.IGNORECASE),
 ]
 
-# How many lines at the top and at the bottom of a page count as header/footer.
-HEADER_FOOTER_ZONE = 3
+# Repetition alone is weak evidence: job titles, bullets and headings recur.
+CV_HEADER = re.compile(r"\s+[-|]\s+(?:CV|resume)$", re.IGNORECASE)
 
 # --- Step 3: whitespace -------------------------------------------------------
 
@@ -119,38 +119,23 @@ def _is_noise_line(line: str) -> bool:
 
 
 def _remove_repeated_headers(pages: list[list[str]], report: dict) -> list[list[str]]:
-    """Keep only the first occurrence of a line repeated on every page edge."""
+    """Deduplicate explicit CV headers only at the first non-empty line."""
     if len(pages) < 2:
         return pages
 
-    zones = [_zone_indices(page) for page in pages]
-    repeated = set.intersection(*[
-        {page[index].strip() for index in zone} for page, zone in zip(pages, zones)
-    ])
-    repeated.discard("")
-    if not repeated:
-        return pages
-
-    seen: set[str] = set()
-    kept = []
-    for page, zone in zip(pages, zones):
-        lines = []
+    seen = set()
+    for page in pages:
         for index, line in enumerate(page):
-            text = line.strip()
-            if index in zone and text in repeated:
-                if text in seen:
-                    report["removed_lines"].append(text)
-                    continue
-                seen.add(text)
-            lines.append(line)
-        kept.append(lines)
-    return kept
-
-
-def _zone_indices(page: list[str]) -> set[int]:
-    """Return the indices of the first and last non-empty lines of a page."""
-    filled = [index for index, line in enumerate(page) if line.strip()]
-    return set(filled[:HEADER_FOOTER_ZONE] + filled[-HEADER_FOOTER_ZONE:])
+            header = line.strip()
+            if not header:
+                continue
+            if CV_HEADER.search(header):
+                if header in seen:
+                    report["removed_lines"].append(header)
+                    del page[index]
+                seen.add(header)
+            break
+    return pages
 
 
 # --- Step 3: clean whitespace -------------------------------------------------

@@ -3,6 +3,7 @@
 import pymupdf
 
 from . import PAGE_BREAK
+from .validation import validate_parse_result
 
 
 # Page separator:
@@ -26,9 +27,10 @@ def parse_pdf(pdf_bytes: bytes) -> dict:
         pages = [page.get_text() for page in doc]
         page_count = doc.page_count
 
-    return {
+    result_dict = {
         "parser": "pymupdf",
         "text": PAGE_BREAK.join(pages),
         "page_count": page_count,
         "parse_seconds": time.perf_counter() - start,
     }
+    return validate_parse_result(result_dict)

@@ -3,6 +3,10 @@
 Input is the output of cleaning.clean_text, where pages are separated by
 PAGE_BREAK. Offsets refer to that input, so concatenating text[start:end] for
 every section in order reproduces it exactly. Standard library only.
+
+Use canonical cleaned text[content_start:end] for chunking. Section.text is
+trimmed for display and replaces page breaks with newlines. Page citations
+use absolute offsets in the cleaned document, including leading blank pages.
 """
 
 from dataclasses import dataclass
@@ -182,6 +186,8 @@ def _build_sections(text: str, starts: list[tuple[int, str, str]]) -> list[Secti
         end = len(text) if is_last else starts[position + 1][0]
         content_start = _content_start(text, offset, heading, end)
         sections.append(_make_section(text, name, heading, offset, content_start, end))
+    # Cover blank prefixes after computing pages from the actual heading.
+    sections[0].start = 0
     return sections
 
 

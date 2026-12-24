@@ -1,9 +1,11 @@
 ﻿import time
 
+import pymupdf
 from llama_cloud import LlamaCloud
 
 from .. import config
 from . import PAGE_BREAK
+from .validation import validate_parse_result
 
 # Parsing tier: fast | cost_effective | agentic | agentic_plus
 # Higher tiers understand complex layouts better, but cost more credits per page.
@@ -17,6 +19,9 @@ def parse_pdf(pdf_bytes: bytes, file_name: str = "cv.pdf") -> dict:
 
     start = time.perf_counter()
 
+    with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
+        page_count = doc.page_count
+
     client = LlamaCloud(api_key=config.LLAMA_CLOUD_API_KEY)
     result = client.parsing.parse(
         tier=TIER,
@@ -25,12 +30,24 @@ def parse_pdf(pdf_bytes: bytes, file_name: str = "cv.pdf") -> dict:
         expand=["markdown"],
     )
 
-    pages = result.markdown.pages if result.markdown else []
-    texts = [getattr(page, "markdown", "") for page in pages]
+    pages = getattr(getattr(result, "markdown", None), "pages", None)
+    if not isinstance(pages, list) or len(pages) != page_count:
+        raise ValueError("Missing or incomplete LlamaParse Markdown pages")
+    texts = []
+    for number, page in enumerate(pages, start=1):
+        markdown = getattr(page, "markdown", None)
+        if (
+            getattr(page, "success", None) is not True
+            or getattr(page, "page_number", None) != number
+            or not isinstance(markdown, str)
+        ):
+            raise ValueError(f"Invalid LlamaParse response for page {number}")
+        texts.append(markdown)
 
-    return {
+    result_dict = {
         "parser": "llamaparse",
         "text": PAGE_BREAK.join(texts),
-        "page_count": len(texts),
+        "page_count": page_count,
         "parse_seconds": time.perf_counter() - start,
     }
+    return validate_parse_result(result_dict)

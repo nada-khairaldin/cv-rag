@@ -32,6 +32,25 @@ CREATE TABLE IF NOT EXISTS parsed_texts (
     UNIQUE (document_id, parser)
 );
 
+ALTER TABLE parsed_texts ADD COLUMN IF NOT EXISTS cleaned_text TEXT;
+
+CREATE OR REPLACE FUNCTION invalidate_candidate_metadata() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.content_hash IS DISTINCT FROM OLD.content_hash
+        OR NEW.drive_modified_at IS DISTINCT FROM OLD.drive_modified_at
+        OR NEW.drive_file_id IS DISTINCT FROM OLD.drive_file_id THEN
+        NEW.metadata := NEW.metadata - 'candidate';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS documents_invalidate_candidate_metadata ON documents;
+CREATE TRIGGER documents_invalidate_candidate_metadata
+    BEFORE UPDATE OF content_hash, drive_modified_at, drive_file_id ON documents
+    FOR EACH ROW EXECUTE FUNCTION invalidate_candidate_metadata();
+
 CREATE TABLE IF NOT EXISTS chunks (
     id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id    BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
