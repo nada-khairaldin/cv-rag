@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id    BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
     parser         TEXT NOT NULL CHECK (parser IN ('pymupdf', 'llamaparse')),
-    strategy       TEXT NOT NULL CHECK (strategy IN ('recursive', 'sections', 'whole', 'parent_child')),
+    strategy       TEXT NOT NULL,
     chunk_index    INT NOT NULL,
     parent_id      BIGINT REFERENCES chunks(id) ON DELETE CASCADE,
 
@@ -70,6 +70,10 @@ CREATE TABLE IF NOT EXISTS chunks (
 
     UNIQUE (document_id, parser, strategy, chunk_index)
 );
+ALTER TABLE chunks DROP CONSTRAINT IF EXISTS chunks_strategy_check;
+ALTER TABLE chunks ADD CONSTRAINT chunks_strategy_check
+    CHECK (strategy IN ('fixed_size', 'recursive', 'sections', 'whole', 'parent_child'));
+
 CREATE INDEX IF NOT EXISTS chunks_embedding_idx
     ON chunks USING hnsw (embedding vector_cosine_ops);
 
